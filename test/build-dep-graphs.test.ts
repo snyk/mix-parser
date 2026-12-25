@@ -3,6 +3,60 @@ import { MixJsonResult } from '../lib/types';
 import { OutOfSyncError } from '../lib/out-of-sync-error';
 
 describe('buildDepGraphs', () => {
+  it('keeps a shared dependency prod when includeDev is true', () => {
+    const mixJsonResult = {
+      manifest: {
+        app: 'demo_app',
+        version: '0.1.0',
+        deps: [
+          ['jason', '~> 1.4'],
+          ['credo', '~> 1.7', { only: ['dev', 'test'], runtime: false }],
+        ],
+      },
+      lock: [
+        {
+          credo: [
+            'hex',
+            'credo',
+            '1.7.19',
+            'hash',
+            ['mix'],
+            [
+              [
+                'jason',
+                '~> 1.0',
+                { hex: 'jason', repo: 'hexpm', optional: false },
+              ],
+            ],
+            'hexpm',
+            'checksum',
+          ],
+          jason: [
+            'hex',
+            'jason',
+            '1.4.5',
+            'hash',
+            ['mix'],
+            [],
+            'hexpm',
+            'checksum',
+          ],
+        },
+        [],
+      ],
+      apps: null,
+      parent_umbrella_manifest: null,
+    } as unknown as MixJsonResult;
+
+    for (const includeDev of [false, true]) {
+      const { root } = buildDepGraphs(mixJsonResult, includeDev);
+      const jason = root
+        .toJSON()
+        .graph.nodes.find((n) => n.nodeId === 'jason@1.4.5');
+      expect(jason?.info?.labels?.scope).toContain('prod');
+    }
+  });
+
   describe('broken mix json result should throw', () => {
     const expectedError = /No manifest found/;
     verifyThrowsError('empty', {}, expectedError);
