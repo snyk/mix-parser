@@ -86,6 +86,7 @@ function getDepGraph(
   if (!manifest.deps) return builder.build();
 
   const transitivesQueue: TransitiveQueueItem[] = [];
+  const nodeScopes = new Map<string, Scope>();
   const deps = getTopLevelDeps(manifest);
 
   for (const topLevelDep of deps) {
@@ -120,7 +121,21 @@ function getDepGraph(
 
   while (transitivesQueue.length > 0) {
     const { dep, parentNodeId, scope, labels } = transitivesQueue.shift()!;
-    const nodeId = addNode(dep.name, dep.version, scope, labels);
+    const nodeId = `${dep.name}@${dep.version || ''}`;
+    const existingScope = nodeScopes.get(nodeId);
+    // A dependency reached from both prod and dev is prod; never let a later
+    // dev path overwrite its label. Only (re)process children for a new node
+    // or when a dev node is upgraded to prod.
+    if (
+      existingScope === 'prod' ||
+      (existingScope === 'dev' && scope === 'dev')
+    ) {
+      builder.connectDep(parentNodeId, nodeId);
+      continue;
+    }
+
+    addNode(dep.name, dep.version, scope, labels);
+    nodeScopes.set(nodeId, scope);
     builder.connectDep(parentNodeId, nodeId);
 
     if (!dep.dependencies) continue;
